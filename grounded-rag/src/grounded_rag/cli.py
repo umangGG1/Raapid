@@ -66,7 +66,7 @@ def render(r) -> None:
         console.print(f"   - {reason}")
     v = r.verification
     console.print(f"[bold]Verification:[/] citations {v.citations_valid}/{v.citations_checked} valid, "
-                  f"ungrounded codes={v.codes_ungrounded}, removed={v.codes_removed}, "
+                  f"ungrounded codes={v.codes_ungrounded}, contradicted={v.codes_contradicted}, removed={v.codes_removed}, "
                   f"out-of-scope={v.out_of_scope_citations}, untrusted chunks={v.untrusted_content_chunks}")
     console.print("[bold]Pipeline:[/]")
     for step in r.pipeline_path:

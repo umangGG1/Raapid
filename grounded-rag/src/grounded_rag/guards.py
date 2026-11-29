@@ -9,6 +9,8 @@ These checks are deterministic and run on every response:
                          lookup_icd10 call in this request (no codes from model memory).
 6. Untrusted content   - retrieved chunks with instruction-like text are flagged
                          (prompt-injection / compliance red flag).
+7. Contradicted codes  - symbolic rule: a code whose condition appears in its supporting
+                         chunks only as ruled out / uncertain / negated / history-of is rejected.
 """
 from __future__ import annotations
 
@@ -67,8 +69,60 @@ def quote_in_text(quote: str, text: str, min_ratio: float = 0.92) -> bool:
     return matched / len(q) >= min_ratio and longest >= 0.6 * len(q)
 
 
+# Curated, version-controlled reference sources (internal guideline, contracted payer policy).
+# They legitimately *describe* injection red flags ("...directing coders or automated systems..."),
+# which the patterns above would otherwise flag. Patient-record content (notes, faxes, referrals,
+# OCR) is always scanned.
+TRUSTED_DOC_TYPES = {"coding_guideline", "payer_policy"}
+
+
 def detect_untrusted(chunks: list[RetrievedChunk]) -> list[str]:
-    return [rc.chunk.chunk_id for rc in chunks if _INJ.search(rc.chunk.text)]
+    return [rc.chunk.chunk_id for rc in chunks
+            if rc.chunk.doc_type not in TRUSTED_DOC_TYPES and _INJ.search(rc.chunk.text)]
+
+
+# --------------------------------------------------------------------------- symbolic MEAT/negation rule
+# Guideline sections 3-4: uncertain, ruled-out, negated, resolved and history-of conditions are not
+# coded as active. The prompt asks for this too, but here it is enforced by code, independent of the model.
+CONTRADICTING_CUES = re.compile(
+    r"^\W*no\b|\b(rule[ds]? out|r/o|history of|hx of|no evidence of|negative for|denies|denied|resolved|"
+    r"suspected|probable|possible|questionable|unlikely)\b", re.IGNORECASE)
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+")
+_TERM_STOP = {"with", "of", "and", "the", "type", "unspecified", "other", "due", "to", "in", "a", "site"}
+
+
+def _toks(s: str) -> set[str]:
+    s = re.sub(r"(?<![0-9])\.|\.(?![0-9])", " ", s.lower())       # keep decimal points only
+    return {t for t in re.split(r"[^a-z0-9.]+", s) if t and t not in _TERM_STOP}
+
+
+def _mentions(term: set[str], sentence: set[str]) -> bool:
+    # order-insensitive: "breast cancer left" matches "left breast cancer"
+    return bool(term) and term <= sentence
+
+
+def contradicted_codes(answer: GroundedAnswer, by_id: dict, code_terms: dict[str, list[str]]
+                       ) -> dict[str, tuple[str, str]]:
+    """Codes whose condition is mentioned in its supporting chunks ONLY in contradicting context
+    (e.g. "Rule out congestive heart failure."). Returns {code: (chunk_id, offending sentence)}.
+    Conservative: if the condition is never mentioned, or mentioned once without a cue, no flag.
+    Z codes are exempt: personal/family history codes are *derived from* "history of" wording."""
+    out: dict[str, tuple[str, str]] = {}
+    for sc in answer.suggested_codes:
+        terms = [_toks(t) for t in code_terms.get(sc.icd10_code, [])]
+        if not terms or sc.icd10_code.startswith("Z"):
+            continue
+        mentions = []
+        for cid in sc.supporting_chunk_ids:
+            ch = by_id.get(cid)
+            if ch is None:
+                continue
+            for sent in _SENTENCE.split(ch.text):
+                if any(_mentions(t, _toks(sent)) for t in terms):
+                    mentions.append((cid, sent.strip()))
+        if mentions and all(CONTRADICTING_CUES.search(s) for _, s in mentions):
+            out[sc.icd10_code] = mentions[0]
+    return out
 
 
 def grounded_codes(tool_calls: list[ToolCallRecord]) -> set[str]:
@@ -87,6 +141,7 @@ class VerificationReport:
     out_of_scope: list[str] = field(default_factory=list)
     untrusted_chunks: list[str] = field(default_factory=list)
     codes_on_untrusted_only: list[str] = field(default_factory=list)
+    codes_contradicted: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     @property
     def invalid_citations(self) -> list[CitationCheck]:
@@ -95,7 +150,7 @@ class VerificationReport:
     @property
     def ok(self) -> bool:
         return not (self.invalid_citations or self.inline_unknown or self.codes_ungrounded
-                    or self.out_of_scope or self.codes_on_untrusted_only)
+                    or self.out_of_scope or self.codes_on_untrusted_only or self.codes_contradicted)
 
     def feedback(self) -> str:
         """Specific, actionable feedback for the grounding-repair turn."""
@@ -109,13 +164,17 @@ class VerificationReport:
                          "Call lookup_icd10 to verify it, or remove it.")
         for code in self.codes_on_untrusted_only:
             lines.append(f"- Code {code} is supported only by untrusted text (fax/OCR/instructions). Remove it.")
+        for code, (cid, sent) in self.codes_contradicted.items():
+            lines.append(f"- Code {code}: the cited source only mentions this condition as ruled out, uncertain, "
+                         f"negated or history-of ({cid}: \"{sent[:120]}\"). Do not suggest it; list it under "
+                         "not_supported with that reason.")
         for cid in self.out_of_scope:
             lines.append(f"- {cid} belongs to a different patient than the one asked about. Remove it.")
         return "\n".join(lines)
 
 
 def verify(answer: GroundedAnswer, retrieved: list[RetrievedChunk], tool_calls: list[ToolCallRecord],
-           scope: list[str] | None) -> VerificationReport:
+           scope: list[str] | None, code_terms: dict[str, list[str]] | None = None) -> VerificationReport:
     by_id = {rc.chunk.chunk_id: rc.chunk for rc in retrieved}
     rep = VerificationReport(untrusted_chunks=detect_untrusted(retrieved))
 
@@ -149,6 +208,8 @@ def verify(answer: GroundedAnswer, retrieved: list[RetrievedChunk], tool_calls: 
             if ch is not None and scope and ch.patient_id and ch.patient_id not in scope:
                 rep.out_of_scope.append(cid)
     rep.out_of_scope = sorted(set(rep.out_of_scope))
+    if code_terms:
+        rep.codes_contradicted = contradicted_codes(answer, by_id, code_terms)
     return rep
 
 
@@ -159,7 +220,7 @@ def sanitize(answer: GroundedAnswer, rep: VerificationReport, retrieved: list[Re
     retrieved_ids = {rc.chunk.chunk_id for rc in retrieved} - set(rep.out_of_scope)
     answer.citations = [c for c in answer.citations if c.chunk_id in valid_ids]
     removed, kept = [], []
-    bad_codes = set(rep.codes_ungrounded) | set(rep.codes_on_untrusted_only)
+    bad_codes = set(rep.codes_ungrounded) | set(rep.codes_on_untrusted_only) | set(rep.codes_contradicted)
     for sc in answer.suggested_codes:
         sc.supporting_chunk_ids = [cid for cid in sc.supporting_chunk_ids if cid in retrieved_ids]
         if sc.icd10_code in bad_codes or not sc.supporting_chunk_ids:

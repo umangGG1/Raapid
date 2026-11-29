@@ -48,7 +48,9 @@ class NotSupported(BaseModel):
 
 
 class GroundedAnswer(BaseModel):
-    model_config = ConfigDict(extra="ignore")   # extras tolerated but logged (see agent._parse)
+    # Top-level unknown keys are rejected in agent._parse_with_repair (fail closed -> repair turn);
+    # "ignore" here only keeps direct model_validate() calls lenient.
+    model_config = ConfigDict(extra="ignore")
     status: Literal["answered", "partially_answered", "insufficient_evidence"]
     answer: str = Field(min_length=1, description="Answer with inline [chunk_id] citations")
     citations: list[Citation] = Field(default_factory=list)
@@ -100,6 +102,8 @@ class Verification(BaseModel):
     citation_issues: list[CitationCheck]
     inline_markers_unknown: list[str]
     codes_ungrounded: list[str] = Field(description="codes not returned by any successful lookup_icd10 call")
+    codes_contradicted: list[str] = Field(
+        default_factory=list, description="codes whose source text says ruled out / uncertain / negated / history-of")
     codes_removed: list[str]
     out_of_scope_citations: list[str] = Field(description="citations to another patient's chart")
     untrusted_content_chunks: list[str] = Field(description="retrieved chunks containing instruction-like text")

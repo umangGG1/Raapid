@@ -81,6 +81,10 @@ class LLMClient:
                 self.retry_log.append(f"{purpose}: {type(e).__name__} -> retry {attempt} in {delay:.2f}s")
                 time.sleep(delay)
                 continue
+            except (groq.AuthenticationError, groq.PermissionDeniedError, groq.NotFoundError) as e:
+                # Non-transient (bad key, decommissioned model): retrying won't help. Fail closed
+                # into the agent's safe fallback instead of crashing the request.
+                raise LLMUnavailable(f"{type(e).__name__} (not retried): {e}") from e
             usage = resp.usage
             self.calls.append(CallStat(purpose, int((time.perf_counter() - t0) * 1000),
                                        usage.prompt_tokens if usage else 0,

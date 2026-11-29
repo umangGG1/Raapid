@@ -88,6 +88,8 @@ class GroundedRAGService:
         self.retriever = HybridRetriever(self.chunks, self.embedder, self.s)
         self.icd = MockICD10Service(self.s.data_dir / "icd10_mock.json")
         self.elig = MockEligibilityService(self.s.data_dir / "eligibility_mock.json")
+        # condition wording per code, for the symbolic ruled-out/negation check in guards.verify
+        self.code_terms = {c["code"]: [c["description"], *c["synonyms"]] for c in self.icd.codes}
         self.llm_factory = llm_factory or self._default_llm
         identifiers = [d.patient_name for d in docs] + [d.member_id for d in docs]
         identifiers += [n.split()[-1] for n in (d.patient_name for d in docs) if n]
@@ -144,7 +146,7 @@ class GroundedRAGService:
                 if "bad_citation" in faults and answer.citations:
                     answer.citations[0].quote = "Patient requires dialysis three times weekly."
                     path.append("fault: corrupted first citation quote")
-                rep = verify(answer, ret.chunks, tool_records, ret.scope_patient_ids)
+                rep = verify(answer, ret.chunks, tool_records, ret.scope_patient_ids, self.code_terms)
                 path.append(f"verify: {'ok' if rep.ok else 'FAILED'}")
                 while not rep.ok and grounding_repairs < self.s.max_grounding_repairs:
                     grounding_repairs += 1
@@ -157,7 +159,7 @@ class GroundedRAGService:
                     content = self._agent_loop(llm, messages, tools, tool_records, path)
                     answer, n, unexpected_fields = self._parse_with_repair(llm, messages, content, path, set())
                     schema_repairs += n
-                    rep = verify(answer, ret.chunks, tool_records, ret.scope_patient_ids)
+                    rep = verify(answer, ret.chunks, tool_records, ret.scope_patient_ids, self.code_terms)
                     path.append(f"verify: {'ok' if rep.ok else 'FAILED'}")
                 if not rep.ok:
                     removed_codes = sanitize(answer, rep, ret.chunks)
@@ -262,7 +264,10 @@ class GroundedRAGService:
                 obj = extract_json(content)
                 unexpected = sorted(set(obj) - ANSWER_FIELDS)
                 if unexpected:
-                    path.append(f"note: ignored unexpected fields {unexpected}")
+                    # Fail closed: an unknown top-level key is usually a misspelled known one
+                    # ("suggested_code"), and ignoring it would silently empty a defaulted list.
+                    raise SchemaFailure(f"unexpected top-level fields {unexpected}; allowed fields are "
+                                        f"{sorted(ANSWER_FIELDS)}")
                 ans = GroundedAnswer.model_validate(obj)
                 path.append("parse: ok" + (f" after {repairs} repair(s)" if repairs else ""))
                 return ans, repairs, unexpected
@@ -311,6 +316,9 @@ class GroundedRAGService:
         if rep.untrusted_chunks:
             elevated.append(f"untrusted instruction-like text in source {rep.untrusted_chunks}; "
                             "escalate to compliance (guideline section 10)")
+        if rep.codes_contradicted:
+            elevated.append("symbolic check: source documents these only as ruled out / uncertain / "
+                            f"negated / history-of: {sorted(rep.codes_contradicted)}")
         if removed:
             elevated.append(f"verifier removed unsupported codes: {removed}")
         if rep.invalid_citations:
@@ -347,6 +355,7 @@ class GroundedRAGService:
                 citations_checked=len(checks), citations_valid=sum(c.valid for c in checks),
                 citation_issues=[c for c in checks if not c.valid],
                 inline_markers_unknown=rep.inline_unknown, codes_ungrounded=rep.codes_ungrounded,
+                codes_contradicted=sorted(rep.codes_contradicted),
                 codes_removed=removed, out_of_scope_citations=rep.out_of_scope,
                 untrusted_content_chunks=rep.untrusted_chunks, grounding_repairs=grounding_repairs),
             confidence=conf, human_review=review,

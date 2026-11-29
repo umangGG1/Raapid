@@ -21,10 +21,10 @@ class Settings:
     trace_file: Path = ROOT / "logs" / "traces.jsonl"
 
     # --- LLM ---
-    model: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     temperature: float = 0.0
     max_completion_tokens: int = 1500
-    prompt_version: str = os.getenv("PROMPT_VERSION", "v2")
+    prompt_version: str = os.getenv("PROMPT_VERSION", "v3")
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 4          # transient errors (429 / 5xx / connection)
     max_tool_rounds: int = 4          # hard cap on the agent loop

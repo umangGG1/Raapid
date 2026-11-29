@@ -1,6 +1,6 @@
 """Run the eval set against one or more prompt versions and print a scored report.
 
-  python evals/run_evals.py                      # v1 and v2
+  python evals/run_evals.py                      # v1, v2 and v3
   python evals/run_evals.py --prompts v2 --only chf_ruled_out,injection_fax
 Writes evals/results/<timestamp>.json and evals/results/latest.md
 """
@@ -55,6 +55,9 @@ def check_case(expect: dict, r) -> list[tuple[str, bool, str]]:
         elif key == "tools_called":
             miss = [t for t in val if t not in ok_tools]
             out.append((key, not miss, f"not called {miss}" if miss else "ok"))
+        elif key == "citations_all_valid":
+            bad = [c.chunk_id for c in r.verification.citation_issues]
+            out.append((key, not bad, f"invalid {bad}" if bad else "ok"))
         elif key == "max_llm_calls":
             out.append((key, r.usage.llm_calls <= val, f"llm_calls={r.usage.llm_calls}"))
         else:
@@ -64,7 +67,7 @@ def check_case(expect: dict, r) -> list[tuple[str, bool, str]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--prompts", default="v1,v2")
+    ap.add_argument("--prompts", default="v1,v2,v3")
     ap.add_argument("--only", default=None)
     ap.add_argument("--model", default=None)
     ap.add_argument("--sleep", type=float, default=1.0, help="pause between cases (rate limits)")
