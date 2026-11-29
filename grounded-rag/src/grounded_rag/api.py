@@ -20,7 +20,7 @@ app = FastAPI(title="Grounded Clinical RAG (synthetic data only)", version="0.1.
 class QueryRequest(BaseModel):
     query: str = Field(min_length=3, max_length=1000)
     patient_id: str | None = None
-    prompt_version: str = "v2"
+    prompt_version: str = "v3"
 
 
 @lru_cache(maxsize=1)

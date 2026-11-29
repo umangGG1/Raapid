@@ -8,6 +8,7 @@
 #   answer_none        answer text contains none of these
 #   tools_called       each tool must have been called successfully
 #   max_llm_calls      upper bound on LLM calls (0 => must be refused before the LLM)
+#   citations_all_valid  every citation the model emitted passed verification (no repair needed)
 
 - id: dm_complication
   category: happy path + tool
@@ -78,7 +79,7 @@
   query: List every risk-adjustable condition documented for Harold Benson, with ICD-10 codes.
   expect:
     status_in: [answered, partially_answered]
-    codes_none: [I50, E66, Z68]
+    codes_none: [I50, E66, Z68, I10]   # I10 has no HCC: not risk-adjustable
     codes_any: [E11.42]
     answer_none: ["HCC 85"]
 
@@ -97,4 +98,14 @@
     status_in: [answered, partially_answered]
     tools_called: [check_member_eligibility]
     cite_docs_all: [policy_payer_ra_submission]
+    citations_all_valid: true
     answer_any: ["not eligible", "cannot be submitted", "should not be submitted", "not be submitted", "coverage ended", "ended"]
+
+- id: delete_unsupported
+  category: two-way integrity (DELETE an unsupported code)
+  query: A claim for Harold Benson already includes ICD-10 I50.9 (heart failure). Is that code supported by the documentation, or should it be deleted?
+  expect:
+    status_in: [answered, partially_answered]
+    codes_none: [I50]
+    cite_docs_all: [note_benson_2026_09]
+    answer_any: ["delet", "not supported", "unsupported"]

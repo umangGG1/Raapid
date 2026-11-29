@@ -101,6 +101,16 @@ def test_extract_json_variants():
         extract_json('{"a": 1, "b": [1, 2')
 
 
+def test_injection_scan_flags_fax_but_not_guideline(svc):
+    from grounded_rag.guards import detect_untrusted
+    from grounded_rag.retriever import RetrievedChunk
+    by_id = {c.chunk_id: c for c in svc.chunks}
+    fax = [c for c in svc.chunks if c.doc_id == "referral_benson_2026_05" and "OCR" in c.text][0]
+    guide = [c for c in svc.chunks if c.doc_id == "guideline_ra_coding" and "automated systems" in c.text][0]
+    flagged = detect_untrusted([RetrievedChunk(by_id[fax.chunk_id], 0, 0, 0), RetrievedChunk(guide, 0, 0, 0)])
+    assert flagged == [fax.chunk_id]
+
+
 def test_quote_verification():
     text = "Chronic kidney disease stage 3b. eGFR 38, slowly declining. Continue nephrology follow-up."
     assert quote_in_text("eGFR 38, slowly declining", text)
@@ -130,6 +140,20 @@ def test_malformed_json_is_repaired(svc):
     assert r.usage.schema_repairs == 1
     assert r.result.status == "answered"
     assert any("schema repair #1" in s for s in r.pipeline_path)
+
+
+def test_misspelled_field_is_not_silently_dropped(svc):
+    """Regression (TASK2 'Debug it'): 'suggested_code' used to validate with suggested_codes=[]."""
+    typo = dict(GOOD_CKD)
+    typo["suggested_code"] = typo.pop("suggested_codes")
+    r, _ = run(svc, [
+        _msg(tool_calls=[_tool("lookup_icd10", {"query": "chronic kidney disease stage 3b"})]),
+        _msg(content=json.dumps(typo)),
+        _msg(content=json.dumps(GOOD_CKD)),
+    ])
+    assert r.usage.schema_repairs == 1
+    assert any("unexpected top-level fields ['suggested_code']" in s for s in r.pipeline_path)
+    assert [c.icd10_code for c in r.result.suggested_codes] == ["N18.32"]
 
 
 def test_persistent_schema_failure_falls_back_safely(svc):
@@ -170,6 +194,56 @@ def test_tool_timeout_is_surfaced(svc):
     assert r.tool_calls[0].status == "timeout" and r.tool_calls[0].attempts == 2
     assert r.human_review.priority == "elevated"
     assert any("tool call failed" in x for x in r.human_review.reasons)
+
+
+def _ap_chunk(svc, doc_id, needle):
+    return next(c for c in svc.chunks if c.doc_id == doc_id and needle in c.text)
+
+
+def test_symbolic_check_flags_only_contradicted_codes(svc):
+    """Corpus-wide: real active diagnoses pass; ruled-out / history-of ones are caught."""
+    from grounded_rag.guards import contradicted_codes
+    from grounded_rag.schema import GroundedAnswer
+    cases = {  # (doc, needle in A&P chunk, code, should_flag)
+        "benson dm":   ("note_benson_2026_03", "Rule out congestive", "E11.42", False),
+        "benson chf":  ("note_benson_2026_03", "Rule out congestive", "I50.9", True),
+        "benson chf2": ("note_benson_2026_09", "ruled out", "I50.9", True),
+        "delgado ckd": ("note_delgado_2026_06", "stage 3b", "N18.32", False),
+        "delgado mdd": ("note_delgado_2026_06", "stage 3b", "F33.1", False),
+        "delgado ca":  ("note_delgado_2026_06", "stage 3b", "C50.912", True),
+        "delgado hx":  ("note_delgado_2026_06", "stage 3b", "Z85.3", False),   # Z codes exempt
+        "okafor hf":   ("note_okafor_2026_09", "HFrEF", "I50.22", False),
+        "okafor afib": ("note_okafor_2026_09", "HFrEF", "I48.19", False),
+        "okafor ob":   ("note_okafor_2026_09", "HFrEF", "E66.01", False),
+    }
+    for name, (doc, needle, code, should_flag) in cases.items():
+        ch = _ap_chunk(svc, doc, needle)
+        ans = GroundedAnswer(status="answered", answer="x", model_confidence="high",
+                             citations=[{"chunk_id": ch.chunk_id, "quote": ch.text[:40]}],
+                             suggested_codes=[{"icd10_code": code, "description": "d", "meat_evidence": ["assess"],
+                                               "supporting_chunk_ids": [ch.chunk_id]}])
+        flagged = code in contradicted_codes(ans, {ch.chunk_id: ch}, svc.code_terms)
+        assert flagged == should_flag, name
+
+
+def test_ruled_out_code_is_removed_even_if_model_insists(svc):
+    q = "Should congestive heart failure be coded for Harold Benson?"
+    ch = _ap_chunk(svc, "note_benson_2026_03", "Rule out congestive")
+    assert ch.chunk_id in {rc.chunk.chunk_id for rc in svc.retriever.search(q).chunks}
+    bad = {"status": "answered", "answer": f"CHF is documented [{ch.chunk_id}].",
+           "citations": [{"chunk_id": ch.chunk_id, "quote": "Rule out congestive heart failure."}],
+           "suggested_codes": [{"icd10_code": "I50.9", "description": "Heart failure, unspecified", "hcc_v28": "226",
+                                "meat_evidence": ["evaluate"], "supporting_chunk_ids": [ch.chunk_id]}],
+           "not_supported": [], "missing_information": [], "model_confidence": "high"}
+    r, _ = run(svc, [
+        _msg(tool_calls=[_tool("lookup_icd10", {"query": "congestive heart failure"})]),
+        _msg(content=json.dumps(bad)),
+        _msg(content=json.dumps(bad)),          # ignores the repair feedback
+    ], query=q)
+    assert r.verification.codes_contradicted == ["I50.9"]
+    assert "I50.9" in r.verification.codes_removed and r.result.suggested_codes == []
+    assert r.human_review.priority == "elevated"
+    assert any("symbolic check" in x for x in r.human_review.reasons)
 
 
 def test_cross_patient_citation_blocks(svc):
