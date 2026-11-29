@@ -1,0 +1,11 @@
+groq>=1.0
+pydantic>=2.7
+numpy>=1.26
+rank_bm25>=0.2.2
+fastembed>=0.4
+pyyaml>=6.0
+python-dotenv>=1.0
+fastapi>=0.110
+uvicorn>=0.29
+rich>=13.0
+pytest>=8.0

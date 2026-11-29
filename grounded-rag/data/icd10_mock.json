@@ -1,0 +1,27 @@
+{
+  "_note": "MOCK reference table for demo purposes only. Codes/HCC mappings are illustrative (CMS-HCC V28-style) and must not be used for real coding.",
+  "codes": [
+    {"code": "E11.42", "description": "Type 2 diabetes mellitus with diabetic polyneuropathy", "synonyms": ["diabetic peripheral neuropathy", "diabetic polyneuropathy", "type 2 diabetes with neuropathy", "t2dm neuropathy"], "hcc_v28": "37", "hcc_label": "Diabetes with Chronic Complications"},
+    {"code": "E11.40", "description": "Type 2 diabetes mellitus with diabetic neuropathy, unspecified", "synonyms": ["diabetic neuropathy unspecified"], "hcc_v28": "37", "hcc_label": "Diabetes with Chronic Complications"},
+    {"code": "E11.9", "description": "Type 2 diabetes mellitus without complications", "synonyms": ["type 2 diabetes", "t2dm", "diabetes mellitus type 2"], "hcc_v28": "38", "hcc_label": "Diabetes with Glycemic, Unspecified, or No Complications"},
+    {"code": "E11.22", "description": "Type 2 diabetes mellitus with diabetic chronic kidney disease", "synonyms": ["diabetic ckd", "diabetic nephropathy"], "hcc_v28": "37", "hcc_label": "Diabetes with Chronic Complications"},
+    {"code": "I10", "description": "Essential (primary) hypertension", "synonyms": ["hypertension", "htn", "high blood pressure"], "hcc_v28": null, "hcc_label": null},
+    {"code": "I50.22", "description": "Chronic systolic (congestive) heart failure", "synonyms": ["chronic systolic heart failure", "hfref", "heart failure reduced ejection fraction"], "hcc_v28": "226", "hcc_label": "Heart Failure, Except End-Stage and Acute"},
+    {"code": "I50.9", "description": "Heart failure, unspecified", "synonyms": ["congestive heart failure", "chf", "heart failure"], "hcc_v28": "226", "hcc_label": "Heart Failure, Except End-Stage and Acute"},
+    {"code": "I48.19", "description": "Other persistent atrial fibrillation", "synonyms": ["persistent atrial fibrillation", "afib persistent"], "hcc_v28": "238", "hcc_label": "Specified Heart Arrhythmias"},
+    {"code": "I48.91", "description": "Unspecified atrial fibrillation", "synonyms": ["atrial fibrillation", "afib", "a-fib"], "hcc_v28": "238", "hcc_label": "Specified Heart Arrhythmias"},
+    {"code": "N18.31", "description": "Chronic kidney disease, stage 3a", "synonyms": ["ckd stage 3a", "ckd 3a"], "hcc_v28": "329", "hcc_label": "Chronic Kidney Disease, Moderate (Stage 3, Except 3B)"},
+    {"code": "N18.32", "description": "Chronic kidney disease, stage 3b", "synonyms": ["ckd stage 3b", "ckd 3b", "chronic kidney disease stage 3b"], "hcc_v28": "328", "hcc_label": "Chronic Kidney Disease, Moderate (Stage 3B)"},
+    {"code": "N18.30", "description": "Chronic kidney disease, stage 3 unspecified", "synonyms": ["ckd stage 3", "ckd 3"], "hcc_v28": "329", "hcc_label": "Chronic Kidney Disease, Moderate (Stage 3, Except 3B)"},
+    {"code": "J44.9", "description": "Chronic obstructive pulmonary disease, unspecified", "synonyms": ["copd", "chronic obstructive pulmonary disease", "emphysema"], "hcc_v28": "280", "hcc_label": "Chronic Obstructive Pulmonary Disease, Interstitial Lung Disorders, and Other Chronic Lung Disorders"},
+    {"code": "F33.1", "description": "Major depressive disorder, recurrent, moderate", "synonyms": ["recurrent major depression moderate", "mdd recurrent moderate"], "hcc_v28": "155", "hcc_label": "Major Depression, Moderate or Severe, without Psychosis"},
+    {"code": "F32.A", "description": "Depression, unspecified", "synonyms": ["depression"], "hcc_v28": null, "hcc_label": null},
+    {"code": "C50.912", "description": "Malignant neoplasm of unspecified site of left female breast", "synonyms": ["breast cancer left", "active breast cancer", "malignant neoplasm breast"], "hcc_v28": "23", "hcc_label": "Breast and Prostate Cancer and Other Cancers and Tumors"},
+    {"code": "Z85.3", "description": "Personal history of malignant neoplasm of breast", "synonyms": ["history of breast cancer", "personal history breast cancer"], "hcc_v28": null, "hcc_label": null},
+    {"code": "E66.01", "description": "Morbid (severe) obesity due to excess calories", "synonyms": ["morbid obesity", "severe obesity", "class 3 obesity"], "hcc_v28": "48", "hcc_label": "Morbid Obesity"},
+    {"code": "Z68.41", "description": "Body mass index [BMI] 40.0-44.9, adult", "synonyms": ["bmi 40-44.9", "bmi 44.8"], "hcc_v28": "48", "hcc_label": "Morbid Obesity"},
+    {"code": "R60.0", "description": "Localized edema", "synonyms": ["ankle edema", "edema", "ankle swelling"], "hcc_v28": null, "hcc_label": null},
+    {"code": "M17.0", "description": "Bilateral primary osteoarthritis of knee", "synonyms": ["osteoarthritis both knees", "knee osteoarthritis bilateral"], "hcc_v28": null, "hcc_label": null},
+    {"code": "Z80.0", "description": "Family history of malignant neoplasm of digestive organs", "synonyms": ["family history of colon cancer"], "hcc_v28": null, "hcc_label": null}
+  ]
+}

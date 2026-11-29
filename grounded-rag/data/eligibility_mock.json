@@ -1,0 +1,8 @@
+{
+  "_note": "MOCK member eligibility records. Synthetic data only.",
+  "members": {
+    "MBR-55001": {"plan": "Synthetic Health Plan MA-PPO", "coverage_start": "2024-01-01", "coverage_end": null},
+    "MBR-55002": {"plan": "Synthetic Health Plan MA-HMO", "coverage_start": "2025-01-01", "coverage_end": null},
+    "MBR-55003": {"plan": "Synthetic Health Plan MA-HMO", "coverage_start": "2025-01-01", "coverage_end": "2026-06-30"}
+  }
+}
